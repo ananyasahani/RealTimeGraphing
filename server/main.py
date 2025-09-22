@@ -17,6 +17,10 @@ app.add_middleware(
 class ConnectionManager:
     def __init__(self):
         self.active_connections: list[WebSocket] = []
+        self.sensor_data={
+            "temperature":[],
+            "humidity":[]
+        }
 
     async def connect(self, websocket: WebSocket):
         await websocket.accept()
@@ -25,10 +29,20 @@ class ConnectionManager:
     def disconnect(self, websocket: WebSocket):
         self.active_connections.remove(websocket)
 
-    async def broadcast(self, message: str):
-        # Send data to ALL connected frontend clients
+    async def broadcast(self, message: str, sensor_type: str):
+        data_dict = json.loads(message)
+        
+        # Store data by sensor type
+        self.sensor_data[sensor_type].append(data_dict)
+        # Keep only recent data (last 100 points)
+        self.sensor_data[sensor_type] = self.sensor_data[sensor_type][-100:]
+        
+        # Add sensor type to the data
+        data_dict["sensor_type"] = sensor_type
+        
+        # Broadcast to all connected dashboards
         for connection in self.active_connections:
-            await connection.send_text(message)
+            await connection.send_text(json.dumps(data_dict))
 
 manager = ConnectionManager()
 
@@ -46,17 +60,25 @@ async def websocket_dashboard_endpoint(websocket: WebSocket):
         print("Dashboard client disconnected")
 
 # WebSocket endpoint for the ESP32 simulator to connect to
-@app.websocket("/ws/sensor")
-async def websocket_sensor_endpoint(websocket: WebSocket):
+@app.websocket("/ws/sensor/temperature")
+async def temperature_sensor_endpoint(websocket: WebSocket):
     await websocket.accept()
     try:
         while True:
-            # Wait for a message from the sensor
             data = await websocket.receive_text()
-            # The sensor sends its data. Immediately broadcast it to all dashboards.
-            await manager.broadcast(data)
+            await manager.broadcast(data, "temperature")
     except WebSocketDisconnect:
-        print("Sensor simulator disconnected")
+        print("Temperature sensor disconnected")
+
+@app.websocket("/ws/sensor/humidity")
+async def humidity_sensor_endpoint(websocket: WebSocket):
+    await websocket.accept()
+    try:
+        while True:
+            data = await websocket.receive_text()
+            await manager.broadcast(data, "humidity")
+    except WebSocketDisconnect:
+        print("Humidity sensor disconnected")
 
 # Optional: Root endpoint to test if server is running
 @app.get("/")

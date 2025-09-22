@@ -1,155 +1,36 @@
-import React, { useState, useEffect, useRef } from 'react';
-import Plot from 'react-plotly.js';
+import MultiSensorChart from './components/MultiSensorChart';
+import './App.css';
 
-const LiveTemperatureChart = () => {
-  const [data, setData] = useState({ timestamps: [], temperatures: [] });
-  const [currentTemp, setCurrentTemp] = useState(0);
-  const [connectionStatus, setConnectionStatus] = useState('Disconnected');
-  const socketRef = useRef(null);
-  const bufferRef = useRef([]);
-
-  useEffect(() => {
-    console.log('Connecting to WebSocket...');
-    setConnectionStatus('Connecting...');
-    
-    try {
-      socketRef.current = new WebSocket('ws://localhost:8000/ws/dashboard');
-
-      socketRef.current.onopen = () => {
-        console.log('WebSocket connection established');
-        setConnectionStatus('Connected');
-      };
-
-      socketRef.current.onmessage = (event) => {
-        try {
-          const newDataPoint = JSON.parse(event.data);
-          console.log('Received data:', newDataPoint);
-
-          // Push into buffer
-          bufferRef.current.push({
-            t: new Date(newDataPoint.timestamp),
-            v: newDataPoint.temperature
-          });
-
-          setCurrentTemp(newDataPoint.temperature);
-        } catch (error) {
-          console.error('Error parsing WebSocket message:', error);
-        }
-      };
-
-      socketRef.current.onerror = (error) => {
-        console.error('WebSocket error:', error);
-        setConnectionStatus('Connection Error');
-      };
-
-      socketRef.current.onclose = () => {
-        console.log('WebSocket connection closed');
-        setConnectionStatus('Disconnected');
-      };
-
-    } catch (error) {
-      console.error('Failed to create WebSocket:', error);
-      setConnectionStatus('Failed to connect');
-    }
-
-    // Flush buffer periodically
-    const interval = setInterval(() => {
-      if (bufferRef.current.length > 0) {
-        const batch = [...bufferRef.current];
-        bufferRef.current = [];
-        
-        setData(currentData => {
-          const updatedTimestamps = [...currentData.timestamps, ...batch.map(p => p.t)].slice(-100);
-          const updatedTemperatures = [...currentData.temperatures, ...batch.map(p => p.v)].slice(-100);
-          
-          console.log('Updating chart with', batch.length, 'new points. Total points:', updatedTimestamps.length);
-          
-          return { 
-            timestamps: updatedTimestamps, 
-            temperatures: updatedTemperatures 
-          };
-        });
-      }
-    }, 100);
-
-    return () => {
-      clearInterval(interval);
-      if (socketRef.current) {
-        socketRef.current.close();
-      }
-    };
-  }, []);
-
-  // Debug: Log when component re-renders
-  useEffect(() => {
-    console.log('Chart re-rendered with', data.timestamps.length, 'data points');
-  }, [data]);
-
+function App() {
   return (
-    <div className="relative">
-      {/* Connection status and debug info */}
-      <div className="absolute top-4 left-4 z-10">
-        <div className="bg-gray-800 text-white px-3 py-1 rounded-lg text-xs">
-          Status: {connectionStatus} | Points: {data.timestamps.length}
-        </div>
-      </div>
-
-      {/* Live temperature badge */}
-      <div className="absolute top-4 right-4 z-10">
-        <div className="bg-gradient-to-r from-cyan-500 to-purple-500 text-white px-4 py-2 rounded-full shadow-lg">
-          <span className="text-sm font-medium">NOW: </span>
-          <span className="font-bold text-xl">{currentTemp.toFixed(1)}°C</span>
-        </div>
-      </div>
-
-      {/* Fallback if no data */}
-      {data.timestamps.length === 0 ? (
-        <div className="flex items-center justify-center h-64 bg-gray-100 rounded-lg">
-          <div className="text-gray-500 text-center">
-            <div className="text-lg font-semibold">Waiting for data...</div>
-            <div className="text-sm">Status: {connectionStatus}</div>
-            <div className="text-xs mt-2">Check browser console for connection details</div>
+    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 p-4 md:p-8">
+      <div className="bg-white/5 backdrop-blur-md rounded-3xl border border-white/10 shadow-2xl p-6 md:p-8 max-w-6xl mx-auto">
+        
+        {/* Header */}
+        <div className="text-center mb-8">
+          <div className="inline-flex items-center justify-center w-12 h-12 bg-gradient-to-r from-cyan-400 to-purple-500 rounded-xl shadow-lg mb-3">
+            <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
           </div>
+          <h1 className="text-3xl font-bold bg-gradient-to-r from-cyan-400 to-purple-500 bg-clip-text text-transparent mb-2">
+            Multi-Sensor Dashboard
+          </h1>
+          <p className="text-gray-300 text-sm">Real-time temperature & humidity monitoring</p>
         </div>
-      ) : (
-        <Plot
-          data={[{
-            x: data.timestamps,
-            y: data.temperatures,
-            type: 'scatter',
-            mode: 'lines',
-            line: { color: '#22d3ee', width: 3, shape: 'spline' },
-            fill: 'tozeroy',
-            fillcolor: 'rgba(34, 211, 238, 0.1)',
-          }]}
-          layout={{
-            plot_bgcolor: 'rgba(0,0,0,0)',
-            paper_bgcolor: 'rgba(0,0,0,0)',
-            font: { color: '#333', family: 'Arial' },
-            title: { text: 'LIVE TEMPERATURE TREND', font: { size: 18 }, x: 0.05 },
-            xaxis: { 
-              title: { text: 'Time', font: { size: 12 } },
-              type: 'date',
-              gridcolor: 'rgba(0,0,0,0.1)' 
-            },
-            yaxis: { 
-              title: { text: 'Temperature (°C)', font: { size: 12 } }, 
-              gridcolor: 'rgba(0,0,0,0.1)' 
-            },
-            margin: { t: 50, b: 50, l: 60, r: 30 },
-            hovermode: 'x unified',
-            showlegend: false
-          }}
-          config={{ 
-            responsive: true, 
-            displayModeBar: true,
-            displaylogo: false
-          }}
-          style={{ width: '100%', height: '450px' }}
-        />
-      )}
+
+        {/* Main Chart Container */}
+        <div className="bg-black/30 rounded-2xl p-4 border border-white/10 shadow-xl">
+          <MultiSensorChart />
+        </div>
+
+        {/* Footer */}
+        <div className="text-center mt-6 text-gray-400 text-xs">
+          <p>Live data streaming from multiple sensors • Updated in real-time</p>
+        </div>
+      </div>
     </div>
   );
-};
+}
 
-export default LiveTemperatureChart;
+export default App;
