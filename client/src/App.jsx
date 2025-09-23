@@ -1,5 +1,7 @@
 import MultiSensorChart from './components/MultiSensorChart';
 import './App.css';
+import IMUSliders from './components/IMUSliders';
+import IMUThreeScene from './components/IMUThreeScene';
 
 function App() {
   return (
@@ -22,6 +24,20 @@ function App() {
         {/* Main Chart Container */}
         <div className="bg-black/30 rounded-2xl p-4 border border-white/10 shadow-xl">
           <MultiSensorChart />
+        </div>
+
+        {/* IMU Controls */}
+        <div className="mt-6">
+          <div className="bg-black/30 rounded-2xl p-4 border border-white/10 shadow-xl max-w-md ml-auto">
+            <IMUSliders />
+          </div>
+        </div>
+
+        {/* IMU Visualizer */}
+        <div className="mt-6">
+          <div className="bg-black/30 rounded-2xl p-4 border border-white/10 shadow-xl">
+            <IMUThreeScene />
+          </div>
         </div>
 
         {/* Footer */}

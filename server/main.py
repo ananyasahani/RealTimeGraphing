@@ -1,5 +1,6 @@
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 import json
 
 app = FastAPI()
@@ -7,7 +8,10 @@ app = FastAPI()
 # Add CORS middleware to allow requests from your Vite dev server
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173/api"],  # Vite's default port
+    allow_origins=[
+        "http://localhost:5173",
+        "http://localhost:5174",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -19,8 +23,11 @@ class ConnectionManager:
         self.active_connections: list[WebSocket] = []
         self.sensor_data={
             "temperature":[],
-            "humidity":[]
+            "humidity":[],
+            "imu":[],
         }
+        # Store the most recent IMU quaternion for HTTP GET consumers
+        self.latest_imu_quaternion: dict | None = None
 
     async def connect(self, websocket: WebSocket):
         await websocket.accept()
@@ -39,6 +46,9 @@ class ConnectionManager:
         
         # Add sensor type to the data
         data_dict["sensor_type"] = sensor_type
+        if sensor_type == "imu":
+            # Persist last IMU quaternion payload for HTTP GET
+            self.latest_imu_quaternion = data_dict
         
         # Broadcast to all connected dashboards
         for connection in self.active_connections:
@@ -79,6 +89,50 @@ async def humidity_sensor_endpoint(websocket: WebSocket):
             await manager.broadcast(data, "humidity")
     except WebSocketDisconnect:
         print("Humidity sensor disconnected")
+
+# IMU WebSocket endpoint: accepts quaternion payloads and broadcasts to dashboards
+@app.websocket("/ws/sensor/imu")
+async def imu_sensor_endpoint(websocket: WebSocket):
+    await websocket.accept()
+    try:
+        while True:
+            data = await websocket.receive_text()
+            # Expected payload example: {"w": 1, "x": 0, "y": 0, "z": 0}
+            await manager.broadcast(data, "imu")
+    except WebSocketDisconnect:
+        print("IMU sensor disconnected")
+
+
+# HTTP API for IMU: allows slider-driven clients to set/get quaternion
+class Quaternion(BaseModel):
+    w: float
+    x: float
+    y: float
+    z: float
+
+
+@app.get("/api/imu")
+def get_imu_quaternion():
+    # Return the most recent quaternion, or identity if none yet
+    if manager.latest_imu_quaternion is not None:
+        # Only return quaternion without transport metadata
+        data = manager.latest_imu_quaternion
+        return {
+            "w": data.get("w", 1.0),
+            "x": data.get("x", 0.0),
+            "y": data.get("y", 0.0),
+            "z": data.get("z", 0.0),
+        }
+    return {"w": 1.0, "x": 0.0, "y": 0.0, "z": 0.0}
+
+
+@app.post("/api/imu")
+async def set_imu_quaternion(q: Quaternion):
+    # Save and broadcast as if it came from the IMU WebSocket
+    payload = {"w": q.w, "x": q.x, "y": q.y, "z": q.z}
+    manager.latest_imu_quaternion = payload
+    await manager.broadcast(json.dumps(payload), "imu")
+    return {"status": "ok"}
 
 # Optional: Root endpoint to test if server is running
 @app.get("/")
